@@ -1,129 +1,53 @@
 # Polygon Packing Records
 
-A GPU toolkit for finding record packings of unit regular polygons inside minimal
-regular containers — the problems catalogued on
+Record packings of unit regular polygons in the smallest regular polygon
+containers, for the problems on
 [Erich Friedman's Packing Center](https://erich-friedman.github.io/packing/).
 
-During July 4–8, 2026 this toolkit produced **58 record submissions** across 14
-of the site's tables (triangles/squares/pentagons/hexagons/octagons in various
-containers) — 54 distinct problems, 52 credited under the name *Aristotle
-Papowitz*, **41 still standing as of August 16, 2026**. The full reconciled
-record ledger (every claim, margin, mechanism, and current status, frozen
-against dated table scrapes) is in [LEDGER.md](LEDGER.md); the chronological
-campaign log — what worked, what failed, and every negative result — is in
-[CAMPAIGN.md](CAMPAIGN.md).
+In July 2026 I was credited with **52 records** across 14 tables, 41 of them
+still standing on August 16, 2026. Every claim can be re-checked from its
+exact coordinates. Full list: [LEDGER.md](LEDGER.md).
 
 <p align="center">
-  <img src="polygon-packer/results/night_trioct34.png" width="300"
+  <img src="images/tri_in_oct_34.png" width="300"
        alt="34 unit triangles in the smallest known regular octagon">
-  <br><em>34 unit triangles in an octagon of side 1.86454+ — found by dropping
-  one triangle from a stronger 35-triangle packing and re-squeezing.</em>
+  <br><em>34 triangles in an octagon of side 1.86454…</em>
 </p>
 
-## How records actually fall
+| Table | Credited | Standing | n |
+|---|---|---|---|
+| Triangles in pentagons | 8 | 8 | 28, 29, 30, 34, 35, 36, 42, 43 |
+| Triangles in octagons | 7 | 7 | 31–37 |
+| Triangles in hexagons | 1 | 1 | 36 |
+| Squares in octagons | 9 | 4 | 26, 31, 32, 33, 35, 36, 38, 39, 40 |
+| Squares in triangles | 3 | 3 | 41, 42, 43 |
+| Squares in hexagons | 2 | 2 | 30, 40 |
+| Pentagons in hexagons | 6 | 4 | 26–31 |
+| Pentagons in octagons | 3 | 1 | 29, 30, 31 |
+| Pentagons in squares | 1 | 1 | 8 |
+| Pentagons in triangles | 1 | 1 | 26 |
+| Hexagons in pentagons | 5 | 4 | 5, 26, 27, 30, 32 |
+| Hexagons in hexagons | 2 | 2 | 32, 33 |
+| Octagons in triangles | 2 | 2 | 14, 18 |
+| Octagons in hexagons | 2 | 1 | 6, 20 |
 
-Pure multi-start optimization converges to known optima but almost never finds
-new ones. Every record this toolkit produced came from one of four *structured*
-mechanisms, in descending yield:
+## Repository
 
-1. **Reconstruct + squeeze** (`reconstruct_gif.py`) — recover a competitor's
-   coordinates from their published image (~0.1 px accuracy), then converge them
-   in float64. Freshly-posted, mass-produced entries are often 1e-4 to 1e-3
-   loose; squeezing them below their own displayed floor takes minutes.
-2. **Structured basin-hopping** (`packer_bh.py`) — batched L-BFGS waves in
-   float32 on GPU with an elite pool, vacancy/teleport/shear moves and lattice
-   immigrants, certified on-device in float64. Finds genuinely new arrangements
-   the incumbents missed.
-3. **Drop-one propagation** (`drop_one.py`) — remove one shape from a strong
-   (n+1)-packing and re-squeeze all n+1 removal variants as one batch. When your
-   n+1 basin has better architecture than the incumbent's n, the improvement
-   cascades downward through consecutive n.
-4. **Exact solving** (`exact_solve.py`) — contact graph → independent
-   constraints via pivoted QR → min-norm Gauss–Newton in 80–160 digit
-   arithmetic → PSLQ. Proves closed forms (or their absence: only trust PSLQ
-   relations found at 60+ digits).
+- `records/`: coordinates of every submitted packing, the ledger as CSV, and certificates
+- `data/`: dated scrapes of the record tables, July 4 to August 16, 2026
+- `polypack/`: the search and verification toolkit
+- `tests/`: re-derives the claimed values from the coordinates
 
-## Quickstart
+## Usage
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -r polygon-packer/requirements.txt   # JAX with CUDA for GPU search
+pip install -e ".[test]"      # add [cuda] for GPU search
+pytest -q -m "not slow"       # verify claimed values
+python records/certify_interval.py
 
-cd polygon-packer
-
-# Search: 21 triangles (3 sides) in a hexagon (6 sides)
-python packer_bh.py 21 3 6 --batch 512 --rounds 40
-
-# Certify a solution: float64 polish + container squeeze + exact margins
-python validate_packing.py results/21_3_in_6_bh_top1.json --polish --squeeze
-
-# Reconstruct coordinates from a published packing image
-python reconstruct_gif.py image.gif 26 6 5 7.04739 --out recon.json
-
-# Best (n-1)-packing from an n-packing
-python drop_one.py recon.json --out-prefix results/25_drop
-
-# Scrape all 24 record tables (and diff against a prior scrape)
-python scrape_tables.py ../data/tables-today ../data/tables-yesterday
+polypack-search 21 3 6 --batch 512 --rounds 40   # 21 triangles in a hexagon
+polypack-validate result.json --polish --squeeze
 ```
 
-Solution JSONs store the container circumradius, side ratio `s` (the number the
-tables list), and per-shape `(x, y, angle)` placements — containers centered at
-the origin with a vertex on the +x axis, shapes with circumradius
-`1/(2·sin(π/m))` in unit-side units.
-
-## Repository layout
-
-| Path | What it is |
-|---|---|
-| `polygon-packer/` | The engine and all tools (see table below) |
-| `polygon-packer/results/` | Solution JSONs, reconstructions, rendered images |
-| `data/tables-*/` | Dated scrapes of all 24 record tables (CSV) |
-| `CAMPAIGN.md` | Chronological campaign log: every experiment and verdict |
-| `RESEARCH.md` | Survey of methods used by active record setters |
-| `TARGETS.md`, `ATTACK.md` | Target selection and attack planning notes |
-
-Key tools in `polygon-packer/`:
-
-| Tool | Purpose |
-|---|---|
-| `pack_core.py` | Importable engine: penalties, batched L-BFGS, `refine64` (f64 polish/grow/squeeze), solution I/O |
-| `packer_bh.py` | Structured basin-hopping CLI (elite pool, kicks, immigrants, seeding, target early-exit) |
-| `validate_packing.py` | Exact separating-axis verification with certified dilation bounds |
-| `reconstruct_gif.py` | Image → coordinates (color/gray/pastel fills, subpixel boundary fits) |
-| `drop_one.py` | n → n−1 by batched removal + squeeze |
-| `exact_solve.py` | High-precision contact-system solving + PSLQ closed-form detection |
-| `render_webready.py` | Render solutions in the site's exact per-page style (learned from a sample image) |
-| `scrape_tables.py` | Scrape + diff the live record tables |
-
-## Practical lessons (the short version)
-
-- **Truncation semantics matter**: a table value `2.90812+` means the incumbent
-  holds a value in `[2.90812, 2.90813)`. You have a record only if your
-  *certified* value is strictly below the displayed floor.
-- **Verify against the live page the same day you submit.** Tables move daily;
-  we lost four finished records by sitting on them for thirty hours while a
-  competitor swept the same band.
-- **Float32 sightings below a plateau are precision artifacts** — nothing is
-  real until it survives float64 certification with positive exact margins.
-- Negative results are documented in CAMPAIGN.md so you don't have to repeat
-  them: the n=9–12 band of all tables is converged; plateau packings
-  (`4+4√2`-type) resist rearrangement without shear-permissive moves; drop-one
-  across ~400 seeds yielded exactly one (two-record) cascade.
-
-## Credits
-
-- Built on [Flamethr0wer's polygon-packer](https://github.com/Flamethr0wer/polygon-packer)
-  (GPL-3.0), heavily extended: JAX GPU batching, float64 certification,
-  basin-hopping structure, reconstruction, exact solving, and the campaign
-  tooling around it.
-- [Erich Friedman](https://erich-friedman.github.io/packing/) maintains the
-  Packing Center and processes submissions with remarkable patience.
-- The competitors whose relentless pace made this fun: Jonathan Viquerat,
-  Bhavithran Ananthan, Jake Loyd, Haowei Lin, Aapo Lipponen, and the FICO
-  Xpress team.
-
-## License
-
-GPL-3.0 — see [LICENSE](LICENSE). Inherited from the upstream engine and
-applied to the whole toolkit.
+Built on [Flamethr0wer's polygon-packer](https://github.com/Flamethr0wer/polygon-packer).
+Licensed under GPL-3.0.
